@@ -1,0 +1,369 @@
+openapi: 3.0.3
+info:
+  title: Durianpay Dashboard API
+  description: Internal dashboard API for Customer Support and Operations teams to monitor payments
+  version: 1.0.0
+  contact:
+    email: tech-recruitment@durianpay.id
+
+servers:
+  - url: http://localhost:8080/dashboard/v1
+    description: Development server
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      description: Check if the API server is running and healthy
+      tags:
+        - Health
+      responses:
+        '200':
+          description: API is healthy and running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  message:
+                    type: string
+                    example: Durianpay Dashboard API is running
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: 2024-01-15T10:30:00Z
+                  version:
+                    type: string
+                    example: 1.0.0
+        '500':
+          description: API is experiencing issues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                service_unavailable:
+                  summary: Service temporarily unavailable
+                  value:
+                    error: internal_server_error
+                    message: Service temporarily unavailable
+
+  /auth/login:
+    post:
+      summary: Authenticate user and get JWT token
+      description: Login with email and password to receive JWT token and user role
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthRequest'
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Invalid request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missing_fields:
+                  summary: Missing required fields
+                  value:
+                    error: validation_error
+                    message: Missing required fields
+                invalid_email:
+                  summary: Invalid email format
+                  value:
+                    error: validation_error
+                    message: Invalid email format
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalid_credentials:
+                  summary: Wrong email or password
+                  value:
+                    error: authentication_failed
+                    message: Invalid email or password
+
+  /payments:
+    get:
+      summary: Get paginated list of payments
+      description: Retrieve payments with optional filtering, sorting, and pagination
+      tags:
+        - Payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Filter by payment status
+          schema:
+            type: string
+            enum: [completed, processing, failed]
+        - name: payment_id
+          in: query
+          description: Search by payment ID (partial match)
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: Page number for pagination (default: 1)
+          schema:
+            type: integer
+            minimum: 1
+        - name: limit
+          in: query
+          description: Number of items per page (default: 10, max: 100)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: sort_by
+          in: query
+          description: Sort field (default: created_at)
+          schema:
+            type: string
+            enum: [created_at, amount]
+        - name: sort_order
+          in: query
+          description: Sort order (default: desc)
+          schema:
+            type: string
+            enum: [asc, desc]
+      responses:
+        '200':
+          description: List of payments retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentListResponse'
+        '400':
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalid_status:
+                  summary: Invalid status filter
+                  value:
+                    error: validation_error
+                    message: Invalid status value. Must be one of: completed, processing, failed
+                invalid_pagination:
+                  summary: Invalid pagination parameters
+                  value:
+                    error: validation_error
+                    message: Page must be greater than 0 and limit must be between 1 and 100
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missing_token:
+                  summary: Missing authorization token
+                  value:
+                    error: unauthorized
+                    message: Authorization token required
+                invalid_token:
+                  summary: Invalid or expired token
+                  value:
+                    error: unauthorized
+                    message: Invalid or expired token
+
+  /payment/{id}/review:
+    put:
+      summary: Mark payment as reviewed
+      description: Mark a payment as reviewed (operation role only)
+      tags:
+        - Payments
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Payment ID to review
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment reviewed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid payment ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Insufficient permissions (operation role required)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    AuthRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: cs@durianpay.com
+        password:
+          type: string
+          minLength: 6
+          example: password123
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT token for authentication
+        role:
+          type: string
+          enum: [cs, operation]
+          description: User role
+
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique payment identifier
+          example: PAY_0001
+        merchant_name:
+          type: string
+          description: Name of the merchant
+          example: Tokopedia
+        amount:
+          type: number
+          format: double
+          description: Payment amount
+          example: 500000
+        currency:
+          type: string
+          description: Payment currency
+          example: IDR
+        status:
+          type: string
+          enum: [completed, processing, failed]
+          description: Payment status
+        is_reviewed:
+          type: boolean
+          description: Whether payment has been reviewed
+        reviewed_by:
+          type: string
+          nullable: true
+          description: ID of user who reviewed the payment
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Timestamp when payment was reviewed
+        created_at:
+          type: string
+          format: date-time
+          description: Payment creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          description: Payment last update timestamp
+
+    PaymentSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: Total number of payments
+        completed:
+          type: integer
+          description: Number of completed payments
+        processing:
+          type: integer
+          description: Number of processing payments
+        failed:
+          type: integer
+          description: Number of failed payments
+
+    PaymentListResponse:
+      type: object
+      properties:
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payment'
+        summary:
+          $ref: '#/components/schemas/PaymentSummary'
+        page:
+          type: integer
+          description: Current page number
+        limit:
+          type: integer
+          description: Items per page
+        total_count:
+          type: integer
+          description: Total number of matching payments
+
+    SuccessResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Success message
+        success:
+          type: boolean
+          description: Operation success status
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error type
+        message:
+          type: string
+          description: Error message
