@@ -2,19 +2,24 @@ package http
 
 import (
 	"durianpay-dashboard/internal/domain"
+	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 type PaymentHandler struct {
-	paymentUsecase PaymentUsecaseInterface
+	paymentUsecase   PaymentUsecaseInterface
+	idempotencyStore sync.Map
 }
 
 func NewPaymentHandler(paymentUsecase PaymentUsecaseInterface) *PaymentHandler {
 	return &PaymentHandler{
-		paymentUsecase: paymentUsecase,
+		paymentUsecase:   paymentUsecase,
+		idempotencyStore: sync.Map{},
 	}
 }
 
@@ -148,6 +153,15 @@ func (h *PaymentHandler) ReviewPayment(c *gin.Context) {
 		return
 	}
 
+	idempotencyKey := c.GetHeader("Idempotency-Key")
+	if idempotencyKey == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "invalid request",
+			"message": "missing idempotency key",
+		})
+		return
+	}
+
 	user, exists := c.Get("user")
 	if !exists {
 		c.JSON(http.StatusUnauthorized, gin.H{
@@ -165,7 +179,14 @@ func (h *PaymentHandler) ReviewPayment(c *gin.Context) {
 		})
 		return
 	}
-
+	memKey := fmt.Sprintf("%s:%s", u.ID, idempotencyKey)
+	if _, exist := h.idempotencyStore.Load(memKey); exist {
+		c.JSON(http.StatusOK, gin.H{
+			"message": "payment already reviewed",
+			"success": true,
+		})
+		return
+	}
 	err := h.paymentUsecase.ReviewPayment(paymentID, u.ID, u)
 	if err != nil {
 		if err == domain.ErrPaymentNotFound {
@@ -198,8 +219,27 @@ func (h *PaymentHandler) ReviewPayment(c *gin.Context) {
 		return
 	}
 
+	h.idempotencyStore.Store(memKey, time.Now())
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "payment reviewed successfully",
 		"success": true,
 	})
+}
+
+func (h *PaymentHandler) StartIdempotencyKeyCleaner() {
+	go func() {
+		ticker := time.NewTicker(1 * time.Minute)
+		for range ticker.C {
+			now := time.Now()
+			h.idempotencyStore.Range(func(key, value interface{}) bool {
+				if t, ok := value.(time.Time); ok {
+					if now.Sub(t) > 10*time.Minute {
+						h.idempotencyStore.Delete(key)
+					}
+				}
+				return true
+			})
+		}
+	}()
 }

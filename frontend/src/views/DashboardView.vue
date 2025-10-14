@@ -1,11 +1,7 @@
 <template>
   <div class="dashboard-page">
     <!-- Header -->
-    <DashboardHeader 
-      :user-role="authStore.userRole" 
-      :user-email="authStore.user?.email"
-      @logout="handleLogout"
-    />
+    <DashboardHeader :user-role="authStore.userRole" :user-email="authStore.user?.email" @logout="handleLogout" />
 
     <main class="dashboard-main">
       <div class="container">
@@ -51,13 +47,8 @@
                 <label for="search" class="form-label">Search by Payment ID</label>
                 <div class="input-with-icon">
                   <span class="input-icon">🔍</span>
-                  <input
-                    id="search"
-                    v-model="searchTerm"
-                    type="text"
-                    class="form-input"
-                    placeholder="Search by Payment ID..."
-                  />
+                  <input id="search" v-model="searchTerm" type="text" class="form-input"
+                    placeholder="Search by Payment ID..." />
                 </div>
               </div>
 
@@ -65,11 +56,7 @@
                 <label for="status-filter" class="form-label">Status Filter</label>
                 <div class="input-with-icon">
                   <span class="input-icon">🔽</span>
-                  <select
-                    id="status-filter"
-                    v-model="statusFilter"
-                    class="form-select"
-                  >
+                  <select id="status-filter" v-model="statusFilter" class="form-select">
                     <option value="">All Status</option>
                     <option value="completed">Completed</option>
                     <option value="processing">Processing</option>
@@ -82,37 +69,29 @@
         </div>
 
         <!-- Payment Table -->
-        <DataTable
-          :columns="tableColumns"
-          :data="paymentStore.payments"
-          :loading="paymentStore.isLoading"
-          loading-message="Loading payments..."
-          empty-message="No payments found"
-          :sort-by="paymentStore.currentFilter.sort_by"
-          :sort-order="paymentStore.currentFilter.sort_order"
-          :pagination="tablePagination"
-          @sort="handleSort"
-          @page-change="handlePageChange"
-        >
+        <DataTable :columns="tableColumns" :data="paymentStore.payments" :loading="paymentStore.isLoading"
+          loading-message="Loading payments..." empty-message="No payments found"
+          :sort-by="paymentStore.currentFilter.sort_by" :sort-order="paymentStore.currentFilter.sort_order"
+          :pagination="tablePagination" @sort="handleSort" @page-change="handlePageChange">
           <template #id="{ value }">
             <span class="font-medium">{{ value }}</span>
           </template>
-          
+
           <template #created_at="{ value }">
             {{ formatDate(value) }}
           </template>
-          
+
           <template #amount="{ item }">
             {{ formatCurrency(item.amount, item.currency) }}
           </template>
-          
+
           <template #status="{ value }">
             <span :class="getPaymentStatusClass(value)">
               {{ getPaymentStatusIcon(value) }}
               {{ capitalize(value) }}
             </span>
           </template>
-          
+
           <template #is_reviewed="{ value }">
             <div v-if="value" class="reviewed-indicator">
               <span class="reviewed-icon">✅</span>
@@ -120,19 +99,16 @@
             </div>
             <span v-else class="text-gray-500">No</span>
           </template>
-          
+
           <template #actions="{ item }" v-if="authStore.canReviewPayments">
-            <button
-              v-if="!item.is_reviewed"
-              @click="handleReviewPayment(item.id)"
-              class="btn btn--sm btn--primary"
-            >
+            <button v-if="!item.is_reviewed" @click="triggerConfirmation(item.id)" class="btn btn--sm btn--primary">
               Mark as Reviewed
             </button>
           </template>
         </DataTable>
       </div>
     </main>
+    <ConfirmationModal ref="confirmationModal" @confirmed="handleConfirmed" @cancelled="handleCancelled" />
   </div>
 </template>
 
@@ -147,6 +123,27 @@ import type { TableColumn, TablePagination } from '@/components/DataTable.vue';
 import { formatCurrency, formatDate, getPaymentStatusClass, getPaymentStatusIcon, capitalize } from '@/utils/formatters';
 import { debounce } from '@/utils/debounce';
 import type { PaymentStatus } from '@/types';
+
+import ConfirmationModal from '../components/ConfirmationDialog.vue';
+
+const confirmationModal = ref<any>(null);
+const selectedPaymentId = ref<string>("");
+
+const triggerConfirmation = async (payment_id: string) => {
+  // You can customize the title and message when calling show
+  selectedPaymentId.value = payment_id;
+  confirmationModal.value.show(payment_id);
+};
+
+const handleConfirmed = () => {
+  console.log('Action confirmed!', selectedPaymentId.value);
+  handleReviewPayment(selectedPaymentId.value)
+};
+
+const handleCancelled = () => {
+  selectedPaymentId.value = '';
+  console.log('Action cancelled.');
+};
 
 // Router and Stores
 const router = useRouter();
@@ -167,17 +164,17 @@ const tableColumns = computed<TableColumn[]>(() => {
     { key: 'status', label: 'Status' },
     { key: 'is_reviewed', label: 'Reviewed' },
   ];
-  
+
   if (authStore.canReviewPayments) {
     columns.push({ key: 'actions', label: 'Actions' });
   }
-  
+
   return columns;
 });
 
 const tablePagination = computed<TablePagination | undefined>(() => {
   if (!paymentStore.paginationInfo) return undefined;
-  
+
   return {
     currentPage: paymentStore.currentFilter.page,
     totalPages: paymentStore.paginationInfo.totalPages,
@@ -225,7 +222,9 @@ const handlePageChange = (page: number): void => {
 
 const handleReviewPayment = async (paymentId: string): Promise<void> => {
   await paymentStore.reviewPayment(paymentId);
+  selectedPaymentId.value = '';
 };
+
 
 // Lifecycle
 onMounted(() => {
@@ -328,11 +327,10 @@ onMounted(() => {
     .summary-grid {
       grid-template-columns: 1fr;
     }
-    
+
     .filters-section .filters-grid {
       grid-template-columns: 1fr;
     }
   }
 }
-
 </style>

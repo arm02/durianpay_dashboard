@@ -16,7 +16,7 @@ func SetupRouter(authUsecase *usecase.AuthUsecase, paymentUsecase *usecase.Payme
 	router.Use(func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization")
+		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, Idempotency-Key")
 
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)
@@ -34,6 +34,9 @@ func SetupRouter(authUsecase *usecase.AuthUsecase, paymentUsecase *usecase.Payme
 	docs.SwaggerInfo.BasePath = "/dashboard/v1"
 	docs.SwaggerInfo.Host = "localhost:8080"
 	docs.SwaggerInfo.Schemes = []string{"http"}
+
+	//Go Routine
+	paymentHandler.StartIdempotencyKeyCleaner()
 
 	// Health check
 	router.GET("/health", func(c *gin.Context) {

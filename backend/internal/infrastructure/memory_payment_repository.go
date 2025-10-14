@@ -61,7 +61,7 @@ func (r *MemoryPaymentRepository) GetAll(filter domain.PaymentFilter) ([]domain.
 			continue
 		}
 
-		if filter.PaymentID != nil && !strings.Contains(strings.ToLower(payment.ID), strings.ToLower(*filter.PaymentID)) {
+		if filter.PaymentID != nil && (!strings.Contains(strings.ToLower(payment.ID), strings.ToLower(*filter.PaymentID)) && !strings.Contains(strings.ToLower(payment.MerchantName), strings.ToLower(*filter.PaymentID))) {
 			continue
 		}
 
